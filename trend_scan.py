@@ -79,11 +79,21 @@ def clean_name(name):
 # 종목 목록
 # ──────────────────────────────────────────────────────────────
 def universe_nasdaq():
-    r = requests.get("https://api.nasdaq.com/api/screener/stocks",
-                     params={"tableonly": "true", "limit": "25", "offset": "0", "download": "true"},
-                     headers=HEADERS, timeout=60)
-    r.raise_for_status()
-    df = pd.DataFrame(r.json()["data"]["rows"])
+    headers = {**HEADERS, "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/",
+               "Accept-Language": "en-US,en;q=0.9"}
+    for attempt in range(3):
+        try:
+            r = requests.get("https://api.nasdaq.com/api/screener/stocks",
+                             params={"tableonly": "true", "limit": "25", "offset": "0", "download": "true"},
+                             headers=headers, timeout=30)
+            r.raise_for_status()
+            rows = r.json()["data"]["rows"]
+            break
+        except Exception:
+            if attempt == 2:
+                raise
+            time.sleep(10 * (attempt + 1))
+    df = pd.DataFrame(rows)
     df["market_cap"] = pd.to_numeric(df["marketCap"].astype(str).str.replace(r"[,$\s]", "", regex=True),
                                      errors="coerce")
     df = df[df["symbol"].notna()].copy()   # 빈 티커가 문자열 "None"/"nan"으로 바뀌지 않게 먼저 제거
@@ -110,7 +120,8 @@ def universe_fallback():
         d = d[(d[col].str.strip() != "") & ~d[col].str.startswith("File Creation", na=True)]
         d = d[(d["ETF"] == "N") & (d["Test Issue"] == "N")]
         frames.append(pd.DataFrame({"symbol": d[col], "name": d["Security Name"]}))
-    u = pd.concat(frames).drop_duplicates("symbol")
+    # ignore_index=True: 두 목록의 행 번호가 겹치지 않게 새로 매김 (겹치면 종목 정보 채우기에서 오류)
+    u = pd.concat(frames, ignore_index=True).drop_duplicates("symbol").reset_index(drop=True)
     u = u[~u["symbol"].str.contains(r"[\$\^\s]", regex=True, na=True)]
     u = u[~u["name"].str.contains(r"Warrant|\bUnits?\b|\bRights?\b|Preferred|Notes due|Debenture",
                                   case=False, regex=True, na=False)]
@@ -189,7 +200,7 @@ def refine_info(df):
     """대체 목록으로 스캔했을 때: 후보 종목만 Yahoo에서 시가총액·섹터·산업을 받아 채움."""
     import yfinance as yf
 
-    syms = df["yf"].tolist()
+    df = df.reset_index(drop=True)          # 행 번호를 0,1,2…로 새로 매겨 한 행씩 정확히 채움
     started = time.time()
 
     def fetch(sym):
@@ -203,16 +214,28 @@ def refine_info(df):
         return sym, None
 
     found = {}
-    with ThreadPoolExecutor(max_workers=6) as ex:
-        futs = [ex.submit(fetch, s) for s in syms]
-        for k, fut in enumerate(as_completed(futs), start=1):
-            sym, info = fut.result()
-            if info:
-                found[sym] = info
-            if k % 50 == 0 or k == len(futs):
-                log(f"  후보 종목 정보 {k}/{len(futs)} (받음 {len(found)})")
-    for i in df.index[df["yf"].isin(found.keys())]:
-        info = found[df.at[i, "yf"]]
+    todo = df["yf"].tolist()
+    # 1차: 6개씩 동시에. 2차: Yahoo가 잠깐 막아서 놓친 종목만 1분 쉬었다가 2개씩 천천히.
+    for rnd, workers in enumerate((6, 2)):
+        if not todo or (time.time() - started) / 60 > REFINE_MINUTES:
+            break
+        if rnd:
+            log(f"  못 받은 {len(todo)}개는 1분 쉬고 다시 받습니다")
+            time.sleep(60)
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            futs = [ex.submit(fetch, s) for s in todo]
+            for k, fut in enumerate(as_completed(futs), start=1):
+                sym, info = fut.result()
+                if info:
+                    found[sym] = info
+                if k % 50 == 0 or k == len(futs):
+                    log(f"  후보 종목 정보 {k}/{len(futs)} (받음 {len(found)})")
+        todo = [s for s in todo if s not in found]
+
+    for i, sym in df["yf"].items():
+        info = found.get(sym)
+        if not info:
+            continue
         if YF_TO_GICS.get(info.get("sector")):
             df.at[i, "gics"] = YF_TO_GICS[info["sector"]]
         if info.get("industry"):
@@ -238,6 +261,7 @@ def main():
     if not res:
         raise RuntimeError("주가 데이터를 하나도 받지 못했습니다.")
     df = uni.merge(pd.DataFrame.from_dict(res, orient="index"), left_on="yf", right_index=True)
+    df = df.reset_index(drop=True)
     pct = df["rs_raw"].rank(pct=True)
     df["rs"] = np.clip(np.ceil(pct * 99), 1, 99).astype(int)
     df["score"] = (df[["c1", "c2", "c4", "c5", "c6", "c7"]].sum(axis=1)
@@ -245,7 +269,10 @@ def main():
     keep = df[df["score"] >= 7].copy()
     if source == "fallback" and len(keep):
         log(f"대체 목록이라 후보 {len(keep):,}개의 시가총액·섹터를 Yahoo에서 받습니다")
-        keep = refine_info(keep)
+        try:
+            keep = refine_info(keep)
+        except Exception as e:                                 # 보조 정보라서 실패해도 스캔 결과는 저장
+            log(f"  후보 종목 정보 받기 실패({type(e).__name__}: {e}), 시총·섹터 미확인으로 저장")
         keep = keep[~(keep["market_cap"] < MIN_CAP)]          # 시총을 확인한 종목 중 $50M 미만 제외
     keep = keep.sort_values(["score", "rs"], ascending=False)
 
