@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>INTERS 트렌드 템플릿 트래커</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{
+  --bg:#EEF2F4; --surface:#FFFFFF; --ink:#14202A; --muted:#58697A; --line:#D5DDE3;
+  --accent:#0A7C9F; --accent-ink:#FFFFFF; --accent-soft:#DDEFF5;
+  --pass:#1D7A55; --fail:#D3DADF; --down:#B2452F;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0D1418; --surface:#141D23; --ink:#E1E8ED; --muted:#8A9AA8; --line:#25323B;
+    --accent:#5BC6E4; --accent-ink:#0D1418; --accent-soft:#13303A;
+    --pass:#47BD8A; --fail:#2B3640; --down:#E07A63;
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);
+  font-family:"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1320px;margin:0 auto;padding:28px 20px 64px}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap}
+h1{font-size:30px;line-height:1.2;font-weight:800;letter-spacing:-0.025em;margin:0}
+.sub{color:var(--muted);margin:6px 0 0;font-size:14px}
+.counts{display:flex;gap:28px}
+.counts div{text-align:right}
+.counts b{display:block;font-size:26px;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-0.02em}
+.counts span{font-size:13px;color:var(--muted)}
+.counts .hit b{color:var(--pass)}
+
+.panel{margin-top:22px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px;display:grid;gap:12px}
+.frow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.flabel{flex:0 0 76px;font-size:13px;color:var(--muted);font-weight:600}
+.chip{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;
+  padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;line-height:1.3}
+.chip:hover{border-color:var(--accent)}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.chip small{font-size:12px;opacity:.72;margin-left:5px;font-variant-numeric:tabular-nums}
+.tools{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:transparent;color:var(--ink);font:inherit;font-size:13px;padding:6px 12px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+label.sel{display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--muted)}
+select,input[type=search]{font:inherit;font-size:14px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;
+  background:var(--surface);color:var(--ink)}
+input[type=search]{width:220px;max-width:100%}
+.linkbtn{border:0;background:none;color:var(--accent);font:inherit;font-size:13px;cursor:pointer;padding:4px}
+
+.shown{margin:18px 2px 8px;font-size:13px;color:var(--muted);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tablebox{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:1040px}
+th,td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+th{font-size:12.5px;color:var(--muted);font-weight:600;background:var(--surface);position:sticky;top:0;z-index:1}
+th button{all:unset;cursor:pointer}
+th button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+th[aria-sort] button{color:var(--ink)}
+th[aria-sort="descending"] button::after{content:" ↓"}
+th[aria-sort="ascending"] button::after{content:" ↑"}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.tk a{font-weight:750;color:var(--ink);text-decoration:none}
+.tk a:hover{text-decoration:underline}
+.nm{display:block;max-width:230px;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:12.5px}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:5px;background:var(--accent-soft);color:var(--accent);font-weight:600}
+.sm{display:block;color:var(--muted);font-size:12px;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+.rs{font-weight:750}
+.up{color:var(--pass)} .down{color:var(--down)}
+.strip{display:flex;gap:3px}
+.strip i{display:block;width:13px;height:20px;border-radius:3px;background:var(--fail)}
+.strip i.on{background:var(--pass)}
+.empty{padding:48px 20px;text-align:center;color:var(--muted)}
+.notice{margin-top:16px;padding:14px 16px;border-radius:10px;background:var(--accent-soft);color:var(--ink);font-size:14px}
+details{margin-top:22px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+summary{cursor:pointer;font-weight:650}
+details ol{margin:12px 0 4px;padding-left:22px}
+details li{margin:3px 0}
+details p{color:var(--muted);font-size:13.5px;margin:10px 0 0}
+footer{margin-top:18px;color:var(--muted);font-size:12.5px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:640px){
+  h1{font-size:24px}
+  .counts{gap:18px}
+  .counts div{text-align:left}
+  .flabel{flex-basis:100%}
+  input[type=search]{width:100%}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>트렌드 템플릿 트래커</h1>
+      <p class="sub" id="sub">데이터를 불러오는 중입니다.</p>
+    </div>
+    <div class="counts" id="counts" hidden>
+      <div class="hit"><b id="cPass"></b><span>8개 조건 모두 충족</span></div>
+      <div><b id="cNear"></b><span>7개 충족</span></div>
+      <div><b id="cEval"></b><span>스캔한 종목</span></div>
+    </div>
+  </header>
+
+  <div id="app" hidden>
+    <section class="panel" aria-label="필터">
+      <div class="frow" id="tierRow"><span class="flabel">시가총액</span></div>
+      <div class="frow" id="secRow"><span class="flabel">섹터</span></div>
+      <div class="tools">
+        <div class="frow">
+          <div class="seg" role="group" aria-label="충족 조건 수">
+            <button type="button" data-mode="8" aria-pressed="true">8개 모두 충족</button>
+            <button type="button" data-mode="7" aria-pressed="false">7개 이상 충족</button>
+          </div>
+          <label class="sel">RS 하한
+            <select id="rsMin"><option>70</option><option>75</option><option>80</option><option>85</option><option>90</option><option>95</option></select>
+          </label>
+          <label class="sel">200일선 상승
+            <select id="months"><option value="1">1개월 이상</option><option value="2">2개월 이상</option><option value="3">3개월 이상</option><option value="4">4개월 이상</option><option value="5">5개월 이상</option><option value="6">6개월 이상</option></select>
+          </label>
+        </div>
+        <div class="frow">
+          <input type="search" id="q" placeholder="티커나 종목명 검색" aria-label="티커나 종목명 검색">
+          <button type="button" class="linkbtn" id="reset">필터 초기화</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="shown"><span id="shown"></span><button type="button" class="linkbtn" id="csv">표에 보이는 종목 CSV 받기</button></div>
+    <div class="tablebox">
+      <table>
+        <thead><tr id="head"></tr></thead>
+        <tbody id="body"></tbody>
+      </table>
+    </div>
+
+    <details>
+      <summary>조건 설명과 참고 사항</summary>
+      <ol id="condList"></ol>
+      <p>RS는 IBD 상대강도 점수를 재현한 근사치입니다. 최근 3개월 수익률에 40%, 6·9·12개월 수익률에 각 20% 가중치를 준 뒤 스캔 종목 전체에서 1~99 백분위로 환산합니다.</p>
+      <p>200일선 상승 기간과 RS 기준은 표 기준(최소 1개월, RS 70)부터 권장 기준(4~5개월, RS 80~90)까지 위에서 바꿀 수 있습니다. 상장 1년 미만 종목은 계산할 수 없어 제외됩니다.</p>
+      <p>주가는 Yahoo Finance, 종목 목록·시가총액·섹터는 Nasdaq 스크리너 기준이며 섹터는 GICS 11개 섹터로 매핑한 값입니다.</p>
+    </details>
+  </div>
+
+  <div class="notice" id="msg" hidden></div>
+  <footer>INTERS 내부 학습용입니다. 데이터와 링크는 개인 공부 목적으로만 사용해 주세요. 매주 화~토 오전 7시 30분쯤(한국 시간) 미국장 마감 기준으로 자동 갱신됩니다.</footer>
+</div>
+
+<script>
+"use strict";
+const TIERS = ["초대형","대형","중형","소형","초소형","미확인"];
+const TIER_HINT = {"초대형":"$200B 이상","대형":"$10B~200B","중형":"$2B~10B","소형":"$300M~2B","초소형":"$50M~300M","미확인":"시총 정보 없음"};
+const S = {rows:[], meta:null, tiers:new Set(), sectors:new Set(), q:"", mode:8, rsMin:70, months:1, sort:"rs", dir:-1};
+const $ = id => document.getElementById(id);
+const fmtCap = v => v == null ? "-" : v >= 1e12 ? "$" + (v/1e12).toFixed(2) + "T" : v >= 1e9 ? "$" + (v/1e9).toFixed(1) + "B" : "$" + Math.round(v/1e6) + "M";
+const fmtPct = (v, sign) => v == null ? "-" : (sign && v > 0 ? "+" : "") + (v*100).toFixed(1) + "%";
+const tv = t => "https://www.tradingview.com/chart/?symbol=" + encodeURIComponent(t.replace(/-/g, "."));
+
+function condNames(){
+  return ["현재가가 150일선과 200일선 위", "150일선이 200일선 위", "200일선이 " + S.months + "개월 이상 상승 중",
+    "50일선이 150일선과 200일선 위", "현재가가 50일선 위", "52주 저가 대비 30% 이상 상승",
+    "52주 고가 대비 25% 이내", "RS " + S.rsMin + " 이상"];
+}
+function evaluate(r){
+  const c3 = r.trend_days >= S.months * 21 ? 1 : 0, c8 = r.rs >= S.rsMin ? 1 : 0;
+  r.conds = [r.c1, r.c2, c3, r.c4, r.c5, r.c6, r.c7, c8];
+  r.score = r.conds.reduce((a, b) => a + b, 0);
+}
+
+const COLS = [
+  {key:"t", label:"종목"}, {key:"mcap", label:"시가총액", num:true}, {key:"sector", label:"섹터 / 산업"},
+  {key:"price", label:"현재가", num:true}, {key:"rs", label:"RS", num:true},
+  {key:"from_high", label:"52주 고가 대비", num:true}, {key:"from_low", label:"52주 저가 대비", num:true},
+  {key:"trend_days", label:"200일선 상승", num:true}, {key:"score", label:"조건 1~8"}
+];
+
+function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function chips(rowId, items, set, hint){
+  const row = $(rowId);
+  row.querySelectorAll(".chip").forEach(c => c.remove());
+  items.forEach(([key, count]) => {
+    const b = el("button", "chip"); b.type = "button";
+    b.setAttribute("aria-pressed", set.has(key) ? "true" : "false");
+    if (hint) b.title = hint[key] || "";
+    b.append(key); const s = el("small", null, count); b.appendChild(s);
+    b.addEventListener("click", () => { set.has(key) ? set.delete(key) : set.add(key); render(); });
+    row.appendChild(b);
+  });
+}
+
+function head(){
+  const tr = $("head"); tr.innerHTML = "";
+  COLS.forEach(c => {
+    const th = el("th", c.num ? "num" : null);
+    if (S.sort === c.key) th.setAttribute("aria-sort", S.dir < 0 ? "descending" : "ascending");
+    const b = el("button", null, c.label); b.type = "button";
+    b.addEventListener("click", () => {
+      if (S.sort === c.key) S.dir *= -1; else { S.sort = c.key; S.dir = (c.key === "t" || c.key === "sector") ? 1 : -1; }
+      head(); render();
+    });
+    th.appendChild(b); tr.appendChild(th);
+  });
+}
+
+function td(content, cls){ const d = el("td", cls); content instanceof Node ? d.appendChild(content) : d.textContent = content; return d; }
+
+function currentView(){
+  const q = S.q.trim().toLowerCase();
+  const pool = S.rows.filter(r => r.score >= S.mode);
+  const view = pool.filter(r =>
+    (!S.tiers.size || S.tiers.has(r.tier)) && (!S.sectors.size || S.sectors.has(r.sector)) &&
+    (!q || r.t.toLowerCase().includes(q) || r.name.toLowerCase().includes(q)));
+  const k = S.sort, dir = S.dir;
+  view.sort((a, b) => {
+    const x = a[k], y = b[k];
+    if (x == null) return 1; if (y == null) return -1;
+    if (typeof x === "string") return x.localeCompare(y) * dir;
+    return (x - y) * dir || (b.rs - a.rs);
+  });
+  return {pool, view};
+}
+
+function render(){
+  S.rows.forEach(evaluate);
+  const {pool, view} = currentView();
+  $("cPass").textContent = S.rows.filter(r => r.score === 8).length.toLocaleString();
+  $("cNear").textContent = S.rows.filter(r => r.score === 7).length.toLocaleString();
+  const count = key => { const m = new Map(); pool.forEach(r => m.set(r[key], (m.get(r[key]) || 0) + 1)); return m; };
+  const tc = count("tier"), sc = count("sector");
+  chips("tierRow", TIERS.filter(t => tc.has(t)).map(t => [t, tc.get(t)]), S.tiers, TIER_HINT);
+  chips("secRow", [...sc.entries()].sort((a, b) => b[1] - a[1]), S.sectors);
+
+  $("shown").textContent = view.length.toLocaleString() + "개 종목";
+  const names = condNames();
+  $("condList").innerHTML = ""; names.forEach(n => $("condList").appendChild(el("li", null, n)));
+  const body = $("body"); body.innerHTML = "";
+  if (!view.length){
+    const tr = el("tr"); const d = td("조건에 맞는 종목이 없습니다. 필터를 줄이거나 '7개 이상 충족'을 골라 보세요.", "empty");
+    d.colSpan = COLS.length; tr.appendChild(d); body.appendChild(tr); return;
+  }
+  const frag = document.createDocumentFragment();
+  view.forEach(r => {
+    const tr = el("tr");
+    const tk = el("div", "tk"); const a = el("a", null, r.t); a.href = tv(r.t); a.target = "_blank"; a.rel = "noopener"; a.title = "트레이딩뷰 차트 열기";
+    const nm = el("span", "nm", r.name); nm.title = r.name; tk.append(a, nm); tr.appendChild(td(tk));
+    const cap = el("div"); cap.append(el("span", "tag", r.tier), el("span", "sm", fmtCap(r.mcap))); tr.appendChild(td(cap, "num"));
+    const sec = el("div"); sec.append(el("span", null, r.sector), el("span", "sm", r.industry)); tr.appendChild(td(sec));
+    tr.appendChild(td(r.price == null ? "-" : "$" + r.price.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}), "num"));
+    tr.appendChild(td(String(r.rs), "num rs"));
+    tr.appendChild(td(fmtPct(r.from_high, true), "num " + (r.from_high < -0.15 ? "down" : "")));
+    tr.appendChild(td(fmtPct(r.from_low, true), "num up"));
+    const m = r.trend_days / 21; tr.appendChild(td(!r.trend_days ? "-" : m >= 12 ? "12개월 이상" : m.toFixed(1) + "개월", "num"));
+    const strip = el("div", "strip"); strip.setAttribute("aria-label", r.score + "/8 충족");
+    r.conds.forEach((c, i) => { const cell = el("i", c ? "on" : null); cell.title = (i + 1) + ". " + names[i] + (c ? " (충족)" : " (미충족)"); strip.appendChild(cell); });
+    tr.appendChild(td(strip));
+    frag.appendChild(tr);
+  });
+  body.appendChild(frag);
+}
+
+function downloadCsv(){
+  const {view} = currentView();
+  const names = condNames();
+  const header = ["티커","종목명","시총분류","시가총액($)","섹터","산업","현재가","RS","52주고가대비(%)","52주저가대비(%)","200일선상승(개월)","충족조건수"].concat(names.map((n, i) => "조건" + (i + 1)));
+  const esc = v => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const lines = [header.join(",")].concat(view.map(r => [r.t, r.name, r.tier, r.mcap, r.sector, r.industry, r.price, r.rs,
+    r.from_high == null ? "" : (r.from_high*100).toFixed(1), r.from_low == null ? "" : (r.from_low*100).toFixed(1),
+    (r.trend_days/21).toFixed(1), r.score].concat(r.conds.map(c => c ? "O" : "X")).map(esc).join(",")));
+  const blob = new Blob(["\ufeff" + lines.join("\n")], {type:"text/csv;charset=utf-8"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = "trend_template_" + (S.meta.time_kst || "").slice(0, 10) + ".csv"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function showMsg(text){ $("msg").textContent = text; $("msg").hidden = false; }
+
+async function load(){
+  try {
+    const res = await fetch("data/trend.json", {cache:"no-cache"});
+    if (!res.ok) throw new Error(res.status === 404 ? "nodata" : "HTTP " + res.status);
+    const js = await res.json();
+    S.meta = js.meta;
+    S.rows = js.rows.map(row => Object.fromEntries(js.cols.map((c, i) => [c, row[i]])));
+  } catch (e) {
+    $("sub").textContent = "데이터를 불러오지 못했습니다.";
+    showMsg(e.message === "nodata"
+      ? "아직 스캔 결과가 없습니다. 저장소의 Actions 탭에서 첫 스캔을 실행해 주세요. 끝나면 이 페이지에 자동으로 나타납니다."
+      : "데이터를 불러오는 중 문제가 생겼습니다. 잠시 후 새로고침해 주세요. (" + e.message + ")");
+    return;
+  }
+  const m = S.meta;
+  $("sub").textContent = m.time_kst + " 기준, 미국 상장 종목 중 시총 " + fmtCap(m.min_cap) + " 이상";
+  $("cEval").textContent = m.evaluated.toLocaleString();
+  $("counts").hidden = false; $("app").hidden = false;
+  if (m.source === "fallback") showMsg("이번 스캔은 Nasdaq 종목 목록을 받지 못해 대체 목록을 썼습니다. 후보 종목의 시가총액·섹터는 Yahoo 기준이며, 받지 못한 종목은 '미확인'으로 표시됩니다."
+    + (m.fallback_reason ? " (Nasdaq 실패 이유: " + m.fallback_reason + ")" : ""));
+  if ((Date.now() / 1000 - m.timestamp) / 86400 > 4) showMsg("데이터가 4일 넘게 갱신되지 않았습니다. 저장소의 Actions 탭에서 자동 스캔이 실패했는지 확인해 주세요.");
+  document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
+    S.mode = Number(b.dataset.mode);
+    document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+    render();
+  }));
+  $("rsMin").addEventListener("change", e => { S.rsMin = Number(e.target.value); render(); });
+  $("months").addEventListener("change", e => { S.months = Number(e.target.value); render(); });
+  $("q").addEventListener("input", e => { S.q = e.target.value; render(); });
+  $("reset").addEventListener("click", () => { S.tiers.clear(); S.sectors.clear(); S.q = ""; $("q").value = ""; render(); });
+  $("csv").addEventListener("click", downloadCsv);
+  head(); render();
+}
+load();
+</script>
+</body>
+</html>
