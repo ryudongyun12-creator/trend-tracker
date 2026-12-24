@@ -16,7 +16,7 @@ import os
 import re
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -29,6 +29,8 @@ LOW_GAIN, HIGH_WITHIN = 0.30, 0.25
 BASE_RS, BASE_MONTHS = 70, 1
 CHUNK = 200
 REFINE_MINUTES = 25   # 대체 목록일 때 후보 종목 시총·섹터를 받는 최대 시간(분)
+YAHOO_INFO_DAYS = 90  # Yahoo에서 받은 주식 수·섹터를 다시 받지 않고 쓰는 기간(일)
+SEED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "universe_seed.json")   # 2026-12-12 Nasdaq 목록
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -78,7 +80,69 @@ def clean_name(name):
 # ──────────────────────────────────────────────────────────────
 # 종목 목록
 # ──────────────────────────────────────────────────────────────
-def universe_nasdaq():
+def today_kst():
+    return dt.datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d")
+
+
+def write_json(obj, path):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    os.replace(path + ".tmp", path)
+
+
+def save_universe(df, path):
+    """Nasdaq 목록을 받은 날의 주식 수·섹터·산업을 보관. 다음에 Nasdaq이 막히면 이어 씀."""
+    df = df[(df["market_cap"] > 0) & (df["last"] > 0)]
+    rows = [[x.yf, x.name, float(f"{x.market_cap / x.last:.7g}"), x.gics, x.industry]
+            for x in df.itertuples(index=False)]
+    write_json({"date": today_kst(), "cols": ["ticker", "name", "shares", "gics", "industry"], "rows": rows}, path)
+
+
+def load_saved(path):
+    """(보관한 Nasdaq 목록, 목록 날짜). 아직 보관한 목록이 없으면 저장소의 universe_seed.json을 씀."""
+    with open(path if os.path.exists(path) else SEED, encoding="utf-8") as f:
+        js = json.load(f)
+    d = pd.DataFrame(js["rows"], columns=js["cols"]).rename(columns={"ticker": "yf"})
+    d["info_date"] = js["date"]
+    return d[["yf", "name", "shares", "gics", "industry", "info_date"]].drop_duplicates("yf"), js["date"]
+
+
+def load_yahoo_info(path):
+    """전에 Yahoo에서 받아 둔 종목 정보 {티커: [받은 날짜, 주식 수, 섹터, 산업]}. 오래된 것은 버림."""
+    if not os.path.exists(path):
+        return {}
+    oldest = (dt.date.fromisoformat(today_kst()) - dt.timedelta(days=YAHOO_INFO_DAYS)).isoformat()
+    with open(path, encoding="utf-8") as f:
+        return {t: v for t, v in json.load(f).items() if v[0] >= oldest}
+
+
+def attach_saved(uni, saved, yahoo):
+    """시총 없는 상장 목록에 보관한 주식 수·섹터·산업을 붙임. 시총은 주가를 받은 뒤 계산."""
+    info = saved.set_index("yf")[["info_date", "shares", "gics", "industry"]]
+    extra = pd.DataFrame.from_dict({t: v for t, v in yahoo.items() if t not in info.index},
+                                   orient="index", columns=info.columns)
+    info = pd.concat([info, extra]) if len(extra) else info
+    uni = uni.drop(columns=["gics", "industry"]).merge(info, left_on="yf", right_index=True, how="left")
+    uni["gics"] = uni["gics"].fillna("Unclassified")
+    uni["industry"] = uni["industry"].fillna("")
+    return uni
+
+
+def fill_caps(df):
+    """시총 = 보관한 주식 수 × 새 주가. 보관한 날 뒤에 주식 분할이 있었으면 주식 수를 고침."""
+    def factor(x):
+        if pd.isna(x.shares):
+            return np.nan
+        return float(np.prod([ratio for day, ratio in x.splits if day > x.info_date]))
+
+    df = df.copy()
+    shares = pd.to_numeric(df["shares"]) * [factor(x) for x in df.itertuples()]
+    df["market_cap"] = df["market_cap"].fillna(shares * df["price"])
+    return df
+
+
+def universe_nasdaq(save_path):
     headers = {**HEADERS, "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/",
                "Accept-Language": "en-US,en;q=0.9"}
     for attempt in range(3):
@@ -99,14 +163,16 @@ def universe_nasdaq():
     df = df[df["symbol"].notna()].copy()   # 빈 티커가 문자열 "None"/"nan"으로 바뀌지 않게 먼저 제거
     df["symbol"] = df["symbol"].astype(str).str.strip()
     df = df[(df["symbol"] != "") & ~df["symbol"].str.contains(r"[\^\s]", regex=True, na=True)]
-    df = df[df["market_cap"] >= MIN_CAP].copy()
-    if df.empty:
+    if not (df["market_cap"] >= MIN_CAP).any():
         raise ValueError("Nasdaq 종목 목록이 비어 있습니다")
     df["yf"] = df["symbol"].str.replace("/", "-", regex=False)
     df["name"] = df["name"].map(clean_name)
     df["gics"] = df["sector"].fillna("").map(lambda s: NASDAQ_TO_GICS.get(s, "Unclassified"))
     df["industry"] = df["industry"].fillna("")
-    return df[["yf", "name", "market_cap", "gics", "industry"]].drop_duplicates("yf")
+    df = df.drop_duplicates("yf")
+    df["last"] = pd.to_numeric(df["lastsale"].astype(str).str.replace(r"[,$\s]", "", regex=True), errors="coerce")
+    save_universe(df, save_path)
+    return df.loc[df["market_cap"] >= MIN_CAP, ["yf", "name", "market_cap", "gics", "industry"]].copy()
 
 
 def universe_fallback():
@@ -165,6 +231,14 @@ def metrics(d):
     }
 
 
+def split_events(d):
+    """[(날짜, 비율)]. 2대 1 분할은 2.0, 10대 1 병합은 0.1."""
+    if "Stock Splits" not in d:
+        return []
+    s = d["Stock Splits"].dropna()
+    return [(day.strftime("%Y-%m-%d"), float(ratio)) for day, ratio in s[s > 0].items()]
+
+
 def download_all(symbols):
     import yfinance as yf
 
@@ -174,7 +248,7 @@ def download_all(symbols):
         data = None
         for attempt in range(4):
             try:
-                data = yf.download(batch, period="2y", interval="1d", auto_adjust=True,
+                data = yf.download(batch, period="2y", interval="1d", auto_adjust=True, actions=True,
                                    group_by="ticker", threads=True, progress=False)
                 if data is not None and not data.empty:
                     break
@@ -190,71 +264,83 @@ def download_all(symbols):
                 except Exception:
                     m = None
                 if m:
-                    out[sym] = m
+                    out[sym] = {**m, "splits": split_events(d)}
         log(f"[{b}/{len(batches)}] 주가 계산 (누적 {len(out):,}개)")
         time.sleep(1)
     return out
 
 
-def refine_info(df):
-    """대체 목록으로 스캔했을 때: 후보 종목만 Yahoo에서 시가총액·섹터·산업을 받아 채움."""
+def refine_info(df, yahoo):
+    """시총이나 섹터가 아직 빈 후보 종목만 Yahoo에서 받아 채우고, 받은 정보는 yahoo에 보관."""
     import yfinance as yf
+    from yfinance.data import YfData
 
     df = df.reset_index(drop=True)          # 행 번호를 0,1,2…로 새로 매겨 한 행씩 정확히 채움
     started = time.time()
 
+    def late():
+        return (time.time() - started) / 60 > REFINE_MINUTES
+
     def fetch(sym):
-        if (time.time() - started) / 60 > REFINE_MINUTES:
+        if late():
             return sym, None
-        for _ in range(2):
-            try:
-                return sym, yf.Ticker(sym).get_info()
-            except Exception:
-                time.sleep(2)
-        return sym, None
+        try:
+            info = yf.Ticker(sym).get_info()
+        except Exception:
+            return sym, None
+        # 인증이 막히면 yfinance는 오류 없이 거의 빈 정보를 돌려주므로, 종목 종류가 들어 있을 때만 받은 것으로 침
+        return sym, info if info and info.get("quoteType") else None
 
     found = {}
-    todo = df["yf"].tolist()
-    # 1차: 6개씩 동시에. 2차: Yahoo가 잠깐 막아서 놓친 종목만 1분 쉬었다가 2개씩 천천히.
-    for rnd, workers in enumerate((6, 2)):
-        if not todo or (time.time() - started) / 60 > REFINE_MINUTES:
+    todo = df.loc[df["market_cap"].isna() | (df["gics"] == "Unclassified"), "yf"].tolist()
+    log(f"  보관한 목록으로 못 채운 {len(todo):,}개를 Yahoo에서 받습니다")
+    for wait, workers in ((0, 4), (60, 2), (120, 2), (240, 2)):
+        if not todo or late():
             break
-        if rnd:
-            log(f"  못 받은 {len(todo)}개는 1분 쉬고 다시 받습니다")
-            time.sleep(60)
+        if wait:
+            log(f"  못 받은 {len(todo)}개는 {wait}초 쉬고 다시 받습니다")
+            time.sleep(wait)
+        # yfinance는 인증값(crumb) 요청이 거절되면 거절 문구를 인증값으로 계속 써서 이후 요청이 모두 401이 됨. 새로 받게 지움
+        YfData()._crumb = None
         with ThreadPoolExecutor(max_workers=workers) as ex:
-            futs = [ex.submit(fetch, s) for s in todo]
-            for k, fut in enumerate(as_completed(futs), start=1):
-                sym, info = fut.result()
-                if info:
-                    found[sym] = info
-                if k % 50 == 0 or k == len(futs):
-                    log(f"  후보 종목 정보 {k}/{len(futs)} (받음 {len(found)})")
+            found.update({sym: info for sym, info in ex.map(fetch, todo) if info})
         todo = [s for s in todo if s not in found]
+    log(f"  Yahoo에서 {len(found):,}개 받음, {len(todo):,}개 못 받음")
 
     for i, sym in df["yf"].items():
         info = found.get(sym)
         if not info:
             continue
-        if YF_TO_GICS.get(info.get("sector")):
+        if df.at[i, "gics"] == "Unclassified" and YF_TO_GICS.get(info.get("sector")):
             df.at[i, "gics"] = YF_TO_GICS[info["sector"]]
-        if info.get("industry"):
-            df.at[i, "industry"] = info["industry"]
+            df.at[i, "industry"] = info.get("industry") or df.at[i, "industry"]
+        shares = None
         if pd.isna(df.at[i, "market_cap"]) and info.get("marketCap"):
             df.at[i, "market_cap"] = float(info["marketCap"])
+            shares = float(f"{info['marketCap'] / df.at[i, 'price']:.7g}")
+        yahoo[sym] = [today_kst(), shares, df.at[i, "gics"], df.at[i, "industry"]]
     return df
 
 
 def main():
     started = time.time()
     state = sys.argv[1] if len(sys.argv) > 1 else "state"
-    reason = ""
+    saved_path, yahoo_path = os.path.join(state, "universe.json"), os.path.join(state, "yahoo_info.json")
+    reason, list_date, yahoo = "", None, {}
     try:
-        uni, source = universe_nasdaq(), "nasdaq"
+        uni, source = universe_nasdaq(saved_path), "nasdaq"
     except Exception as e:
         reason = f"{type(e).__name__}: {str(e)[:150]}"
-        log(f"Nasdaq 종목 목록 실패({reason}), 대체 목록 사용")
-        uni, source = universe_fallback(), "fallback"
+        log(f"Nasdaq 종목 목록 실패({reason}), 보관한 목록 사용")
+        source = "fallback"
+        saved, list_date = load_saved(saved_path)
+        yahoo = load_yahoo_info(yahoo_path)
+        try:
+            uni = universe_fallback()                          # 새로 상장한 종목까지 들어 있는 전체 상장 목록
+        except Exception as e2:
+            log(f"전체 상장 목록도 실패({type(e2).__name__}), {list_date} Nasdaq 목록의 종목만 스캔")
+            uni = saved[["yf", "name", "gics", "industry"]].assign(market_cap=np.nan)
+        uni = attach_saved(uni, saved, yahoo)
     log(f"종목 {len(uni):,}개 (출처: {source})")
 
     res = download_all(uni["yf"].tolist())
@@ -262,15 +348,19 @@ def main():
         raise RuntimeError("주가 데이터를 하나도 받지 못했습니다.")
     df = uni.merge(pd.DataFrame.from_dict(res, orient="index"), left_on="yf", right_index=True)
     df = df.reset_index(drop=True)
+    if source == "fallback":
+        df = fill_caps(df)
     pct = df["rs_raw"].rank(pct=True)
     df["rs"] = np.clip(np.ceil(pct * 99), 1, 99).astype(int)
     df["score"] = (df[["c1", "c2", "c4", "c5", "c6", "c7"]].sum(axis=1)
                    + (df["trend_days"] >= BASE_MONTHS * TD_MONTH) + (df["rs"] >= BASE_RS))
     keep = df[df["score"] >= 7].copy()
     if source == "fallback" and len(keep):
-        log(f"대체 목록이라 후보 {len(keep):,}개의 시가총액·섹터를 Yahoo에서 받습니다")
+        keep = keep[~(keep["market_cap"] < MIN_CAP)]
+        log(f"후보 {len(keep):,}개의 시가총액·섹터를 {list_date} Nasdaq 목록으로 채웠습니다")
         try:
-            keep = refine_info(keep)
+            keep = refine_info(keep, yahoo)
+            write_json(yahoo, yahoo_path)
         except Exception as e:                                 # 보조 정보라서 실패해도 스캔 결과는 저장
             log(f"  후보 종목 정보 받기 실패({type(e).__name__}: {e}), 시총·섹터 미확인으로 저장")
         keep = keep[~(keep["market_cap"] < MIN_CAP)]          # 시총을 확인한 종목 중 $50M 미만 제외
@@ -286,16 +376,11 @@ def main():
              int(x.c1), int(x.c2), int(x.c4), int(x.c5), int(x.c6), int(x.c7)] for x in keep.itertuples()]
     now = dt.datetime.now(ZoneInfo("Asia/Seoul"))
     meta = {"time_kst": now.strftime("%Y-%m-%d %H:%M"), "timestamp": now.timestamp(), "source": source,
-            "fallback_reason": reason, "universe": int(len(uni)), "evaluated": int(len(df)),
+            "fallback_reason": reason, "list_date": list_date, "universe": int(len(uni)), "evaluated": int(len(df)),
             "passed": int((keep["score"] == 8).sum()), "near": int((keep["score"] == 7).sum()),
             "unknown_cap": int(keep["market_cap"].isna().sum()), "min_cap": MIN_CAP}
-    os.makedirs(state, exist_ok=True)
-    path = os.path.join(state, "trend.json")
-    with open(path + ".tmp", "w", encoding="utf-8") as f:
-        json.dump({"meta": meta, "cols": cols, "rows": rows}, f, ensure_ascii=False,
-                  separators=(",", ":"), allow_nan=False)
-    os.replace(path + ".tmp", path)
-    log(f"완료: 계산 {len(df):,}개, 8개 충족 {meta['passed']}개, 7개 충족 {meta['near']}개, "
+    write_json({"meta": meta, "cols": cols, "rows": rows}, os.path.join(state, "trend.json"))
+    log(f"완료: 계산 {len(df):,}개, 8개 충족 {meta['passed']}개, 7개 충족 {meta['near']}개, 시총 미확인 {meta['unknown_cap']}개, "
         f"{(time.time() - started) / 60:.1f}분")
 
 
