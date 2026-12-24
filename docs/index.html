@@ -299,7 +299,7 @@ async function load(){
   $("sub").textContent = m.time_kst + " 기준, 미국 상장 종목 중 시총 " + fmtCap(m.min_cap) + " 이상";
   $("cEval").textContent = m.evaluated.toLocaleString();
   $("counts").hidden = false; $("app").hidden = false;
-  if (m.source === "fallback") showMsg("이번 스캔은 Nasdaq 종목 목록을 받지 못해 대체 목록을 썼습니다. 후보 종목의 시가총액·섹터는 Yahoo 기준이며, 받지 못한 종목은 '미확인'으로 표시됩니다."
+  if (m.source === "fallback") showMsg("이번 스캔은 Nasdaq 종목 목록을 받지 못했습니다. 시가총액은 " + (m.list_date || "이전") + " Nasdaq 목록의 주식 수에 이번 주가를 곱한 값이고, 섹터·산업도 그 목록을 따릅니다. 그 목록에 없는 종목은 Yahoo에서 받으며, 거기에도 시가총액이 없으면 '미확인'으로 표시됩니다."
     + (m.fallback_reason ? " (Nasdaq 실패 이유: " + m.fallback_reason + ")" : ""));
   if ((Date.now() / 1000 - m.timestamp) / 86400 > 4) showMsg("데이터가 4일 넘게 갱신되지 않았습니다. 저장소의 Actions 탭에서 자동 스캔이 실패했는지 확인해 주세요.");
   document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
