@@ -31,6 +31,8 @@ CHUNK = 200
 REFINE_MINUTES = 25   # 대체 목록일 때 후보 종목 시총·섹터를 받는 최대 시간(분)
 YAHOO_INFO_DAYS = 90  # Yahoo에서 받은 주식 수·섹터를 다시 받지 않고 쓰는 기간(일)
 SEED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "universe_seed.json")   # 2026-12-12 Nasdaq 목록
+SECTORS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sectors.json")    # 종목별 상세 섹터와 상관계수
+PEERS = 15            # 섹터마다 보여 줄 비선정 비교 종목 수
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -38,12 +40,6 @@ HEADERS = {
     "Accept": "application/json, text/plain, */*",
 }
 MCAP_TIERS = [(200e9, "초대형"), (10e9, "대형"), (2e9, "중형"), (300e6, "소형"), (0, "초소형")]
-GICS_KO = {
-    "Information Technology": "정보기술", "Health Care": "헬스케어", "Financials": "금융",
-    "Consumer Discretionary": "경기소비재", "Consumer Staples": "필수소비재", "Industrials": "산업재",
-    "Energy": "에너지", "Utilities": "유틸리티", "Real Estate": "부동산", "Materials": "소재",
-    "Communication Services": "커뮤니케이션서비스", "Unclassified": "미분류",
-}
 YF_TO_GICS = {
     "Technology": "Information Technology", "Healthcare": "Health Care", "Financial Services": "Financials",
     "Consumer Cyclical": "Consumer Discretionary", "Consumer Defensive": "Consumer Staples",
@@ -322,6 +318,28 @@ def refine_info(df, yahoo):
     return df
 
 
+def load_sectors():
+    with open(SECTORS, encoding="utf-8") as f:
+        js = json.load(f)
+    js["group_of"] = {sec: g for g, secs in js["groups"].items() for sec in secs}
+    return js
+
+
+def sector_of(sec, ticker, industry):
+    """(산업, 상세 섹터, 같은 섹터 종목들과의 평균 상관계수). 분류표에 없는 새 종목은 업종 이름으로 찾음."""
+    name, corr = sec["tickers"].get(ticker) or (sec["industry"].get(industry), None)
+    return (sec["group_of"][name], name, corr) if name else ("미분류", "미분류", None)
+
+
+def template_peers(sec, shown, scanned):
+    """화면에 나오는 섹터마다, 이번에 스캔했지만 7개 조건을 못 채운 종목 [티커, 상관계수]를 상관계수 순으로."""
+    need, peers = {sector_of(sec, t, i)[1] for t, i in shown.items()}, {}
+    for t, (name, corr) in sec["tickers"].items():
+        if name in need and corr is not None and t in scanned and t not in shown:
+            peers.setdefault(name, []).append([t, corr])
+    return {name: sorted(v, key=lambda x: -x[1])[:PEERS] for name, v in peers.items()}
+
+
 def main():
     started = time.time()
     state = sys.argv[1] if len(sys.argv) > 1 else "state"
@@ -369,17 +387,23 @@ def main():
     def r(x, n=5):
         return None if (x is None or pd.isna(x)) else float(f"{float(x):.{n}g}")
 
-    cols = ["t", "name", "mcap", "tier", "sector", "industry", "price", "rs", "from_high", "from_low",
+    sec = load_sectors()
+    where = {x.yf: sector_of(sec, x.yf, x.industry) for x in keep.itertuples()}
+    unknown = [t for t, w in where.items() if w[1] == "미분류"]
+    log(f"상세 섹터를 못 찾은 종목 {len(unknown)}개: {' '.join(unknown[:50])}")
+    peers = template_peers(sec, dict(zip(keep["yf"], keep["industry"])), set(df["yf"]))
+    cols = ["t", "name", "mcap", "tier", "group", "sector", "corr", "price", "rs", "from_high", "from_low",
             "trend_days", "c1", "c2", "c4", "c5", "c6", "c7"]
-    rows = [[x.yf, x.name, r(x.market_cap), tier(x.market_cap), GICS_KO.get(x.gics, "미분류"), x.industry,
+    rows = [[x.yf, x.name, r(x.market_cap), tier(x.market_cap), *where[x.yf],
              r(x.price), int(x.rs), r(x.from_high), r(x.from_low), int(x.trend_days),
              int(x.c1), int(x.c2), int(x.c4), int(x.c5), int(x.c6), int(x.c7)] for x in keep.itertuples()]
     now = dt.datetime.now(ZoneInfo("Asia/Seoul"))
     meta = {"time_kst": now.strftime("%Y-%m-%d %H:%M"), "timestamp": now.timestamp(), "source": source,
             "fallback_reason": reason, "list_date": list_date, "universe": int(len(uni)), "evaluated": int(len(df)),
             "passed": int((keep["score"] == 8).sum()), "near": int((keep["score"] == 7).sum()),
-            "unknown_cap": int(keep["market_cap"].isna().sum()), "min_cap": MIN_CAP}
-    write_json({"meta": meta, "cols": cols, "rows": rows}, os.path.join(state, "trend.json"))
+            "unknown_cap": int(keep["market_cap"].isna().sum()), "min_cap": MIN_CAP,
+            "corr_period": sec["corr_period"]}
+    write_json({"meta": meta, "cols": cols, "rows": rows, "peers": peers}, os.path.join(state, "trend.json"))
     log(f"완료: 계산 {len(df):,}개, 8개 충족 {meta['passed']}개, 7개 충족 {meta['near']}개, 시총 미확인 {meta['unknown_cap']}개, "
         f"{(time.time() - started) / 60:.1f}분")
 

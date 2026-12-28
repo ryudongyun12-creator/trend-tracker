@@ -40,6 +40,7 @@ h1{font-size:30px;line-height:1.2;font-weight:800;letter-spacing:-0.025em;margin
 .flabel{flex:0 0 76px;font-size:13px;color:var(--muted);font-weight:600}
 .chip{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;
   padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;line-height:1.3}
+.chip.more{border-style:dashed;color:var(--muted);cursor:default}
 .chip:hover{border-color:var(--accent)}
 .chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .chip small{font-size:12px;opacity:.72;margin-left:5px;font-variant-numeric:tabular-nums}
@@ -56,7 +57,7 @@ input[type=search]{width:220px;max-width:100%}
 .shown{margin:18px 2px 8px;font-size:13px;color:var(--muted);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .tablebox{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow-x:auto}
 table{border-collapse:collapse;width:100%;min-width:1040px}
-th,td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:middle}
+th,td{padding:11px 9px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:middle}
 tr:last-child td{border-bottom:0}
 th{font-size:12.5px;color:var(--muted);font-weight:600;background:var(--surface);position:sticky;top:0;z-index:1}
 th button{all:unset;cursor:pointer}
@@ -67,7 +68,7 @@ th[aria-sort="ascending"] button::after{content:" ↑"}
 .num{text-align:right;font-variant-numeric:tabular-nums}
 .tk a{font-weight:750;color:var(--ink);text-decoration:none}
 .tk a:hover{text-decoration:underline}
-.nm{display:block;max-width:230px;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:12.5px}
+.nm{display:block;max-width:190px;overflow:hidden;text-overflow:ellipsis;color:var(--muted);font-size:12.5px}
 .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:5px;background:var(--accent-soft);color:var(--accent);font-weight:600}
 .sm{display:block;color:var(--muted);font-size:12px;max-width:190px;overflow:hidden;text-overflow:ellipsis}
 .rs{font-weight:750}
@@ -75,6 +76,15 @@ th[aria-sort="ascending"] button::after{content:" ↑"}
 .strip{display:flex;gap:3px}
 .strip i{display:block;width:13px;height:20px;border-radius:3px;background:var(--fail)}
 .strip i.on{background:var(--pass)}
+.secbtn{all:unset;cursor:pointer;font-weight:600}
+.secbtn:hover{color:var(--accent);text-decoration:underline}
+.secbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.peers{margin-top:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+.peers h2{font-size:15px;margin:0 0 4px}
+.peers p{margin:0 0 10px;color:var(--muted);font-size:13px}
+.peers div{display:flex;gap:6px 16px;flex-wrap:wrap;font-variant-numeric:tabular-nums;font-size:14px}
+.peers a{color:var(--ink);font-weight:700;text-decoration:none;margin-right:5px}
+.peers a:hover{text-decoration:underline}
 .empty{padding:48px 20px;text-align:center;color:var(--muted)}
 .notice{margin-top:16px;padding:14px 16px;border-radius:10px;background:var(--accent-soft);color:var(--ink);font-size:14px}
 details{margin-top:22px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
@@ -110,7 +120,8 @@ footer{margin-top:18px;color:var(--muted);font-size:12.5px}
   <div id="app" hidden>
     <section class="panel" aria-label="필터">
       <div class="frow" id="tierRow"><span class="flabel">시가총액</span></div>
-      <div class="frow" id="secRow"><span class="flabel">섹터</span></div>
+      <div class="frow" id="groupRow"><span class="flabel">산업</span></div>
+      <div class="frow" id="secRow"><span class="flabel">상세 섹터</span></div>
       <div class="tools">
         <div class="frow">
           <div class="seg" role="group" aria-label="충족 조건 수">
@@ -131,6 +142,7 @@ footer{margin-top:18px;color:var(--muted);font-size:12.5px}
       </div>
     </section>
 
+    <section class="peers" id="peers" hidden></section>
     <div class="shown"><span id="shown"></span><button type="button" class="linkbtn" id="csv">표에 보이는 종목 CSV 받기</button></div>
     <div class="tablebox">
       <table>
@@ -142,6 +154,7 @@ footer{margin-top:18px;color:var(--muted);font-size:12.5px}
     <details>
       <summary>조건 설명과 참고 사항</summary>
       <ol id="condList"></ol>
+      <p>상세 섹터는 회사 매출에서 가장 큰 사업을 기준으로 나눴습니다. 섹터 상관계수는 <span id="corrPeriod"></span> 일간 수익률에서 S&amp;P 500(SPY)과 러셀 2000(IWM)을 따라 움직인 부분을 뺀 뒤, 같은 상세 섹터의 다른 종목들과 하나씩 구한 상관계수의 평균입니다. 조건을 못 채운 종목도 비교에 넣었습니다. 0.1보다 낮으면 같은 섹터와 거의 따로 움직였다는 뜻이고, 거래가 적거나 비교할 종목이 없으면 "-"로 표시합니다.</p>
       <p>RS는 IBD 상대강도 점수를 재현한 근사치입니다. 최근 3개월 수익률에 40%, 6·9·12개월 수익률에 각 20% 가중치를 준 뒤 스캔 종목 전체에서 1~99 백분위로 환산합니다.</p>
       <p>200일선 상승 기간과 RS 기준은 표 기준(최소 1개월, RS 70)부터 권장 기준(4~5개월, RS 80~90)까지 위에서 바꿀 수 있습니다. 상장 1년 미만 종목은 계산할 수 없어 제외됩니다.</p>
       <p>주가는 Yahoo Finance, 종목 목록·시가총액·섹터는 Nasdaq 스크리너 기준이며 섹터는 GICS 11개 섹터로 매핑한 값입니다.</p>
@@ -156,7 +169,7 @@ footer{margin-top:18px;color:var(--muted);font-size:12.5px}
 "use strict";
 const TIERS = ["초대형","대형","중형","소형","초소형","미확인"];
 const TIER_HINT = {"초대형":"$200B 이상","대형":"$10B~200B","중형":"$2B~10B","소형":"$300M~2B","초소형":"$50M~300M","미확인":"시총 정보 없음"};
-const S = {rows:[], meta:null, tiers:new Set(), sectors:new Set(), q:"", mode:8, rsMin:70, months:1, sort:"rs", dir:-1};
+const S = {rows:[], meta:null, tiers:new Set(), groups:new Set(), sectors:new Set(), peers:{}, q:"", mode:8, rsMin:70, months:1, sort:"rs", dir:-1};
 const $ = id => document.getElementById(id);
 const fmtCap = v => v == null ? "-" : v >= 1e12 ? "$" + (v/1e12).toFixed(2) + "T" : v >= 1e9 ? "$" + (v/1e9).toFixed(1) + "B" : "$" + Math.round(v/1e6) + "M";
 const fmtPct = (v, sign) => v == null ? "-" : (sign && v > 0 ? "+" : "") + (v*100).toFixed(1) + "%";
@@ -174,7 +187,8 @@ function evaluate(r){
 }
 
 const COLS = [
-  {key:"t", label:"종목"}, {key:"mcap", label:"시가총액", num:true}, {key:"sector", label:"섹터 / 산업"},
+  {key:"t", label:"종목"}, {key:"mcap", label:"시가총액", num:true}, {key:"sector", label:"상세 섹터 / 산업"},
+  {key:"corr", label:"섹터 상관계수", num:true},
   {key:"price", label:"현재가", num:true}, {key:"rs", label:"RS", num:true},
   {key:"from_high", label:"52주 고가 대비", num:true}, {key:"from_low", label:"52주 저가 대비", num:true},
   {key:"trend_days", label:"200일선 상승", num:true}, {key:"score", label:"조건 1~8"}
@@ -215,16 +229,29 @@ function currentView(){
   const q = S.q.trim().toLowerCase();
   const pool = S.rows.filter(r => r.score >= S.mode);
   const view = pool.filter(r =>
-    (!S.tiers.size || S.tiers.has(r.tier)) && (!S.sectors.size || S.sectors.has(r.sector)) &&
+    (!S.tiers.size || S.tiers.has(r.tier)) && (!S.groups.size || S.groups.has(r.group)) &&
+    (!S.sectors.size || S.sectors.has(r.sector)) &&
     (!q || r.t.toLowerCase().includes(q) || r.name.toLowerCase().includes(q)));
   const k = S.sort, dir = S.dir;
   view.sort((a, b) => {
     const x = a[k], y = b[k];
     if (x == null) return 1; if (y == null) return -1;
+    if (k === "sector") return ((a.group + x).localeCompare(b.group + y) * dir) || (b.rs - a.rs);
     if (typeof x === "string") return x.localeCompare(y) * dir;
     return (x - y) * dir || (b.rs - a.rs);
   });
   return {pool, view};
+}
+
+function renderPeers(){
+  const box = $("peers"), one = S.sectors.size === 1 ? [...S.sectors][0] : null, list = one && S.peers[one];
+  box.hidden = !(list && list.length); box.innerHTML = "";
+  if (box.hidden) return;
+  box.append(el("h2", null, one + ": 조건 7개를 못 채운 같은 섹터 종목"),
+    el("p", null, "숫자는 같은 섹터 종목들과의 상관계수 평균이고, 높은 순서로 최대 15개입니다."));
+  const row = el("div");
+  list.forEach(([t, c]) => { const s = el("span"), a = el("a", null, t); a.href = tv(t); a.target = "_blank"; a.rel = "noopener"; s.append(a, c.toFixed(2)); row.appendChild(s); });
+  box.appendChild(row);
 }
 
 function render(){
@@ -233,9 +260,17 @@ function render(){
   $("cPass").textContent = S.rows.filter(r => r.score === 8).length.toLocaleString();
   $("cNear").textContent = S.rows.filter(r => r.score === 7).length.toLocaleString();
   const count = key => { const m = new Map(); pool.forEach(r => m.set(r[key], (m.get(r[key]) || 0) + 1)); return m; };
-  const tc = count("tier"), sc = count("sector");
+  const tc = count("tier"), gc = count("group"), sc = new Map(), byCount = (a, b) => b[1] - a[1];
+  pool.forEach(r => { if (!S.groups.size || S.groups.has(r.group)) sc.set(r.sector, (sc.get(r.sector) || 0) + 1); });
+  S.sectors.forEach(x => { if (!sc.has(x)) S.groups.size ? S.sectors.delete(x) : sc.set(x, 0); });
   chips("tierRow", TIERS.filter(t => tc.has(t)).map(t => [t, tc.get(t)]), S.tiers, TIER_HINT);
-  chips("secRow", [...sc.entries()].sort((a, b) => b[1] - a[1]), S.sectors);
+  chips("groupRow", [...gc.entries()].sort(byCount), S.groups);
+  // 산업을 고르지 않으면 섹터가 200개가 넘어, 종목이 많은 20개와 이미 고른 섹터만 보여 줌
+  const all = [...sc.entries()].sort(byCount);
+  const few = S.groups.size ? all : all.filter(([k], i) => i < 20 || S.sectors.has(k));
+  chips("secRow", few, S.sectors);
+  if (few.length < all.length) $("secRow").appendChild(el("span", "chip more", "산업을 고르면 나머지 " + (all.length - few.length) + "개도 나옵니다"));
+  renderPeers();
 
   $("shown").textContent = view.length.toLocaleString() + "개 종목";
   const names = condNames();
@@ -251,7 +286,10 @@ function render(){
     const tk = el("div", "tk"); const a = el("a", null, r.t); a.href = tv(r.t); a.target = "_blank"; a.rel = "noopener"; a.title = "트레이딩뷰 차트 열기";
     const nm = el("span", "nm", r.name); nm.title = r.name; tk.append(a, nm); tr.appendChild(td(tk));
     const cap = el("div"); cap.append(el("span", "tag", r.tier), el("span", "sm", fmtCap(r.mcap))); tr.appendChild(td(cap, "num"));
-    const sec = el("div"); sec.append(el("span", null, r.sector), el("span", "sm", r.industry)); tr.appendChild(td(sec));
+    const sec = el("div"); const sb = el("button", "secbtn", r.sector); sb.type = "button"; sb.title = "이 섹터만 보기";
+    sb.addEventListener("click", () => { S.groups.clear(); S.groups.add(r.group); S.sectors.clear(); S.sectors.add(r.sector); render(); });
+    sec.append(sb, el("span", "sm", r.group)); tr.appendChild(td(sec));
+    tr.appendChild(td(r.corr == null ? "-" : r.corr.toFixed(2), "num"));
     tr.appendChild(td(r.price == null ? "-" : "$" + r.price.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}), "num"));
     tr.appendChild(td(String(r.rs), "num rs"));
     tr.appendChild(td(fmtPct(r.from_high, true), "num " + (r.from_high < -0.15 ? "down" : "")));
@@ -268,9 +306,9 @@ function render(){
 function downloadCsv(){
   const {view} = currentView();
   const names = condNames();
-  const header = ["티커","종목명","시총분류","시가총액($)","섹터","산업","현재가","RS","52주고가대비(%)","52주저가대비(%)","200일선상승(개월)","충족조건수"].concat(names.map((n, i) => "조건" + (i + 1)));
+  const header = ["티커","종목명","시총분류","시가총액($)","산업","상세섹터","섹터상관계수","현재가","RS","52주고가대비(%)","52주저가대비(%)","200일선상승(개월)","충족조건수"].concat(names.map((n, i) => "조건" + (i + 1)));
   const esc = v => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const lines = [header.join(",")].concat(view.map(r => [r.t, r.name, r.tier, r.mcap, r.sector, r.industry, r.price, r.rs,
+  const lines = [header.join(",")].concat(view.map(r => [r.t, r.name, r.tier, r.mcap, r.group, r.sector, r.corr, r.price, r.rs,
     r.from_high == null ? "" : (r.from_high*100).toFixed(1), r.from_low == null ? "" : (r.from_low*100).toFixed(1),
     (r.trend_days/21).toFixed(1), r.score].concat(r.conds.map(c => c ? "O" : "X")).map(esc).join(",")));
   const blob = new Blob(["\ufeff" + lines.join("\n")], {type:"text/csv;charset=utf-8"});
@@ -286,7 +324,7 @@ async function load(){
     const res = await fetch("data/trend.json", {cache:"no-cache"});
     if (!res.ok) throw new Error(res.status === 404 ? "nodata" : "HTTP " + res.status);
     const js = await res.json();
-    S.meta = js.meta;
+    S.meta = js.meta; S.peers = js.peers || {};
     S.rows = js.rows.map(row => Object.fromEntries(js.cols.map((c, i) => [c, row[i]])));
   } catch (e) {
     $("sub").textContent = "데이터를 불러오지 못했습니다.";
@@ -297,9 +335,10 @@ async function load(){
   }
   const m = S.meta;
   $("sub").textContent = m.time_kst + " 기준, 미국 상장 종목 중 시총 " + fmtCap(m.min_cap) + " 이상";
+  $("corrPeriod").textContent = (m.corr_period || []).join("부터 ") + "까지";
   $("cEval").textContent = m.evaluated.toLocaleString();
   $("counts").hidden = false; $("app").hidden = false;
-  if (m.source === "fallback") showMsg("이번 스캔은 Nasdaq 종목 목록을 받지 못했습니다. 시가총액은 " + (m.list_date || "이전") + " Nasdaq 목록의 주식 수에 이번 주가를 곱한 값이고, 섹터·산업도 그 목록을 따릅니다. 그 목록에 없는 종목은 Yahoo에서 받으며, 거기에도 시가총액이 없으면 '미확인'으로 표시됩니다."
+  if (m.source === "fallback") showMsg("이번 스캔은 Nasdaq 종목 목록을 받지 못했습니다. 시가총액은 " + (m.list_date || "이전") + " Nasdaq 목록의 주식 수에 이번 주가를 곱한 값이고, 상세 섹터는 이 사이트의 분류표를 따릅니다. 그 목록에 없는 종목은 Yahoo에서 받으며, 거기에도 시가총액이 없으면 '미확인'으로 표시됩니다."
     + (m.fallback_reason ? " (Nasdaq 실패 이유: " + m.fallback_reason + ")" : ""));
   if ((Date.now() / 1000 - m.timestamp) / 86400 > 4) showMsg("데이터가 4일 넘게 갱신되지 않았습니다. 저장소의 Actions 탭에서 자동 스캔이 실패했는지 확인해 주세요.");
   document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
@@ -310,7 +349,7 @@ async function load(){
   $("rsMin").addEventListener("change", e => { S.rsMin = Number(e.target.value); render(); });
   $("months").addEventListener("change", e => { S.months = Number(e.target.value); render(); });
   $("q").addEventListener("input", e => { S.q = e.target.value; render(); });
-  $("reset").addEventListener("click", () => { S.tiers.clear(); S.sectors.clear(); S.q = ""; $("q").value = ""; render(); });
+  $("reset").addEventListener("click", () => { S.tiers.clear(); S.groups.clear(); S.sectors.clear(); S.q = ""; $("q").value = ""; render(); });
   $("csv").addEventListener("click", downloadCsv);
   head(); render();
 }
